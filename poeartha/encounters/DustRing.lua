@@ -202,6 +202,7 @@ end
 function TriumvirateCombat(e)
 	if ( e.joined ) then
 		eq.resume_timer("invis");
+		eq.set_timer("drophate", math.random(45000, 60000));
 	else
 		eq.pause_timer("invis");
 		eq.stop_timer("drophate");
@@ -214,16 +215,14 @@ end
 
 function TriumvirateTimer(e)
 	if ( e.timer == "drophate") then
+		eq.set_timer("drophate", math.random(45000, 60000));
+		local target = e.self:GetTarget();
+		if ( target and target.valid ) then
+			local hate = e.self:GetHateAmount(target);
 
-		if ( math.random() < 0.1 ) then -- averages to once every 10 seconds
-			local target = e.self:GetTarget();
-			if ( target and target.valid ) then
-				local hate = e.self:GetHateAmount(target);
-
-				if ( hate > 0 ) then
-					e.self:SetHate(target, math.max(1, math.floor(hate * 0.01)));
-					eq.debug(e.self:GetName().." reduced hate on "..target:GetName().." to 1%", 2);
-				end
+			if ( hate > 0 ) then
+				e.self:SetHate(target, math.max(1, math.floor(hate * 0.01)));
+				eq.debug(e.self:GetName().." reduced hate on "..target:GetName().." to 1%", 2);
 			end
 		end
 		
@@ -235,7 +234,6 @@ function TriumvirateTimer(e)
 			e.self:SetRace(209);
 			e.self:ChangeSize(12);
 		end
-		eq.set_timer("drophate", 1000);
 	end
 end
 
@@ -255,7 +253,7 @@ function BossCombat(e)
 	if not guard:owns(e.self) then return; end
 	if ( e.joined ) then
 		eq.resume_timer(bossTimer);
-		eq.set_timer("drophate", 1000);
+		eq.set_timer("drophate", math.random(45000, 60000));
 		if ( bossTriumvirates == 0 ) then
 			bossWave = 0;
 		end
@@ -279,16 +277,15 @@ function BossTimer(e)
 	if not guard:owns(e.self) then return; end
 
 	if ( e.timer == "drophate") then
+		eq.set_timer("drophate", math.random(45000, 60000));
 
-		if ( math.random() < 0.05 ) then -- averages to once every 20 seconds
-			local target = e.self:GetTarget();
-			if ( target and target.valid ) then
-				local hate = e.self:GetHateAmount(target);
+		local target = e.self:GetTarget();
+		if ( target and target.valid ) then
+			local hate = e.self:GetHateAmount(target);
 
-				if ( hate > 0 ) then
-					e.self:SetHate(target, math.max(1, math.floor(hate * 0.01)));
-					eq.debug(e.self:GetName().." reduced hate on "..target:GetName().." to 1%", 2);
-				end
+			if ( hate > 0 ) then
+				e.self:SetHate(target, math.max(1, math.floor(hate * 0.01)));
+				eq.debug(e.self:GetName().." reduced hate on "..target:GetName().." to 1%", 2);
 			end
 		end
 		

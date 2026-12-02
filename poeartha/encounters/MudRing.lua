@@ -514,7 +514,7 @@ function MonsterousCombat(e)
 	if phase ~= "final" or not Owns(e.self) then return; end
 	if ( e.joined ) then
 		eq.resume_timer("adds");
-		eq.set_timer("drophate", 1000);
+		eq.set_timer("drophate", math.random(45000, 60000));
 	else
 		eq.pause_timer("adds");
 		eq.stop_timer("drophate");
@@ -535,16 +535,14 @@ function MonsterousTimer(e)
 	-- Depop is deferred by the server; a due callback can outlive Cleanup().
 	if phase ~= "final" or not Owns(e.self) then return; end
 	if ( e.timer == "drophate") then
-	
-		if ( math.random() < 0.03333 ) then -- averages to once per 30 seconds
-			local target = e.self:GetTarget();
-			if ( target and target.valid ) then
-				local hate = e.self:GetHateAmount(target);
+		eq.set_timer("drophate", math.random(45000, 60000));
+		local target = e.self:GetTarget();
+		if ( target and target.valid ) then
+			local hate = e.self:GetHateAmount(target);
 
-				if ( hate > 0 ) then
-					e.self:SetHate(target, math.max(1, math.floor(hate * 0.01)));
-					eq.debug(e.self:GetName().." reduced hate on "..target:GetName().." to 1%", 2);
-				end
+			if ( hate > 0 ) then
+				e.self:SetHate(target, math.max(1, math.floor(hate * 0.01)));
+				eq.debug(e.self:GetName().." reduced hate on "..target:GetName().." to 1%", 2);
 			end
 		end
 		
