@@ -314,7 +314,7 @@ end
 
 function BossCombat(e)
 	if ( e.joined ) then
-		eq.set_timer("drophate", 1000);
+		eq.set_timer("drophate", math.random(45000, 60000));
 	else
 		eq.stop_timer("drophate");
 		
@@ -332,16 +332,14 @@ end
 
 function BossTimer(e)
 	if ( e.timer == "drophate") then
-	
-		if ( math.random() < 0.01666 ) then -- averages to once per minute
-			local target = e.self:GetTarget();
-			if ( target and target.valid ) then
-				local hate = e.self:GetHateAmount(target);
+		eq.set_timer("drophate", math.random(45000, 60000));
+		local target = e.self:GetTarget();
+		if ( target and target.valid ) then
+			local hate = e.self:GetHateAmount(target);
 
-				if ( hate > 0 ) then
-					e.self:SetHate(target, math.max(1, math.floor(hate * 0.01)));
-					eq.debug(e.self:GetName().." reduced hate on "..target:GetName().." to 1%", 2);
-				end
+			if ( hate > 0 ) then
+				e.self:SetHate(target, math.max(1, math.floor(hate * 0.01)));
+				eq.debug(e.self:GetName().." reduced hate on "..target:GetName().." to 1%", 2);
 			end
 		end
 		
