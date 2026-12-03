@@ -3,7 +3,7 @@ local ProjectionEligibility = require("projection_eligibility");
 local PLANAR_PROJECTION_TYPE = 218398;
 
 function event_spawn(e)
-	eq.set_timer("depop", 3000000);
+	eq.set_timer("depop", 7200000);
 end
 
 function event_combat(e)
