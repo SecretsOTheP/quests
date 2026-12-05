@@ -27,7 +27,8 @@ INSERT INTO jan_time_item (pool_id, item_id) VALUES
     (2, 27407), -- Orb of Infinite Terror
     (2, 29198), -- Amulet of the Rain
     (3, 13680), -- Mantle of the Accused
-    (3, 21345), -- Xhuts Talisman
+    (3, 6512), -- Crystallized Rain
+    (3, 13690), -- Puresteel Mantle
     (4, 27991), -- Tormented Flute
     (4, 24647), -- Dart of Immobility
     (4, 25220), -- Rune Etched Bamboo Bo
@@ -78,7 +79,7 @@ FROM jan_time_boss b
 JOIN npc_types n ON n.id = b.npc_id
 JOIN loottable t ON t.id = n.loottable_id;
 INSERT INTO jan_time_required
-SELECT COUNT(*) = 15
+SELECT COUNT(*) = 16
 FROM jan_time_item j
 JOIN items i ON i.id = j.item_id;
 
@@ -121,6 +122,12 @@ SELECT p.lootdrop_id, i.item_id, 1, 0, 100
 FROM jan_time_item i
 JOIN jan_time_pool p ON p.pool_id = i.pool_id
 ON DUPLICATE KEY UPDATE chance = VALUES(chance);
+
+-- Remove the retired entry only from the catch-up tank pool on reapply.
+DELETE e
+FROM lootdrop_entries e
+JOIN jan_time_pool p ON p.lootdrop_id = e.lootdrop_id
+WHERE p.pool_id = 3 AND e.item_id = 21345;
 
 UPDATE jan_time_boss b
 JOIN npc_types n ON n.id = b.npc_id
