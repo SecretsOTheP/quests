@@ -172,9 +172,9 @@ ON DUPLICATE KEY UPDATE multiplier = VALUES(multiplier),
                         mindrop = VALUES(mindrop),
                         multiplier_min = VALUES(multiplier_min);
 
--- Add a 25% chance for one item from a themed pool on each eligible P1-P3
--- boss. Each of the four P1 elemental bosses also receives a separate 25%
--- Elemental armor mold/pattern roll. Shadows still clear their full item list.
+-- Add one independent 25% thematic roll per eligible P1-P3 boss. The four
+-- P1 elemental bosses and all five P2 bosses also get an independent 25%
+-- Elemental armor roll. Each successful bonus roll awards one item.
 CREATE TEMPORARY TABLE jan_time_theme_pool (
     pool_id TINYINT UNSIGNED PRIMARY KEY,
     drop_name VARCHAR(100) NOT NULL,
@@ -185,90 +185,127 @@ INSERT INTO jan_time_theme_pool (pool_id, drop_name) VALUES
     (2, 'PQ Jan Time Theme - Earth'),
     (3, 'PQ Jan Time Theme - Fire'),
     (4, 'PQ Jan Time Theme - Undead Ring'),
-    (5, 'PQ Jan Time Theme - Rallos'),
-    (6, 'PQ Jan Time Theme - Bertoxxulous'),
-    (7, 'PQ Jan Time Theme - Cazic'),
-    (8, 'PQ Jan Time Theme - Innoruuk'),
+    (5, 'PQ Jan Time Theme - Tier 3 Zek'),
+    (6, 'PQ Jan Time Theme - Torch of Lxvanvom'),
+    (7, 'PQ Jan Time Theme - Mystical Arbitor'),
     (9, 'PQ Jan Time Theme - Terris'),
     (10, 'PQ Jan Time Theme - Saryrn'),
     (11, 'PQ Xegony Event Mini Loot'),
     (12, 'PQ Jan Time Theme - Elemental Armor');
 
-CREATE TEMPORARY TABLE jan_time_theme_source (
-    pool_id TINYINT UNSIGNED NOT NULL,
-    zone_short_name VARCHAR(32) NOT NULL,
-    source_name VARCHAR(80) NOT NULL,
-    PRIMARY KEY (pool_id, zone_short_name, source_name)
-);
-INSERT INTO jan_time_theme_source (pool_id, zone_short_name, source_name) VALUES
-    (1, 'powater', 'Krziik the Mighty'),
-    (1, 'powater', 'Hydrotha'),
-    (2, 'poearthb', 'Warlord Gintolaken'),
-    (2, 'poearthb', 'Avatar of Earth'),
-    (3, 'pofire', 'Blazzax the Omnifiend'),
-    (3, 'pofire', 'Pyronis'),
-    (3, 'pofire', 'Magmaton'),
-    (3, 'pofire', 'Quavonis Firetail'),
-    (4, 'codecay', 'Bertoxxulous'),
-    (4, 'potorment', 'Saryrn'),
-    (4, 'nightmareb', 'Terris Thule'),
-    (4, 'potactics', 'Rallos Zek the Warlord'),
-    (4, 'hohonorb', 'Mithaniel Marr'),
-    (5, 'potactics', 'Rallos Zek the Warlord'),
-    (6, 'codecay', 'Bertoxxulous'),
-    (7, 'fearplane', 'Cazic Thule'),
-    (8, 'hateplane', 'Innoruuk'),
-    (9, 'nightmareb', 'Terris Thule'),
-    (10, 'potorment', 'Saryrn');
-
--- Require every named source to resolve before attaching the thematic rolls.
-CREATE TEMPORARY TABLE jan_time_theme_sources_required (
-    ok TINYINT NOT NULL,
-    CONSTRAINT jan_time_theme_sources_exist CHECK (ok = 1)
-);
-INSERT INTO jan_time_theme_sources_required
-SELECT COUNT(*) = 19
-FROM jan_time_theme_source s
-JOIN zone z ON z.short_name = s.zone_short_name
-WHERE EXISTS (
-    SELECT 1
-    FROM npc_types n
-    WHERE LOWER(REPLACE(REPLACE(n.name, '_', ' '), '#', '')) = LOWER(s.source_name)
-      AND n.loottable_id > 0
-      AND EXISTS (
-          SELECT 1
-          FROM spawn2 sp
-          JOIN spawnentry se ON se.spawngroupID = sp.spawngroupID
-          WHERE sp.zone = z.short_name AND se.npcID = n.id
-      )
-);
-
--- Reuse the Xegony-mini pool added by PR #196; all other thematic pools are
--- built from the existing loot on the named source mobs above. Each item is
--- weighted equally within its pool. Blade of War stays exclusive to its own
--- separate 10.5% Phase 3 roll.
+-- List the bonus equipment explicitly so changes to source NPC tables
+-- cannot add spell drops, gems, tradeskill materials, or quest items here.
+-- The Xegony event mini pool is shared with the companion loot patch.
 CREATE TEMPORARY TABLE jan_time_theme_item (
     pool_id TINYINT UNSIGNED NOT NULL,
     item_id INT UNSIGNED NOT NULL,
     PRIMARY KEY (pool_id, item_id)
 );
-INSERT IGNORE INTO jan_time_theme_item (pool_id, item_id)
-SELECT s.pool_id, de.item_id
-FROM jan_time_theme_source s
-JOIN zone z ON z.short_name = s.zone_short_name
-JOIN npc_types n
-  ON LOWER(REPLACE(REPLACE(n.name, '_', ' '), '#', '')) = LOWER(s.source_name)
-JOIN loottable_entries le ON le.loottable_id = n.loottable_id
-JOIN lootdrop_entries de ON de.lootdrop_id = le.lootdrop_id
-JOIN items i ON i.id = de.item_id
-WHERE n.loottable_id > 0
-  AND de.item_id <> 25989 -- Blade of War remains on its separate 10.5% P3 roll.
-  AND EXISTS (
-      SELECT 1
-      FROM spawn2 sp
-      JOIN spawnentry se ON se.spawngroupID = sp.spawngroupID
-      WHERE sp.zone = z.short_name AND se.npcID = n.id
-  );
+
+-- Anar's pool is the equipment from the four Water minis. Armor molds
+-- and patterns are handled by the separate Elemental armor roll below.
+INSERT INTO jan_time_theme_item (pool_id, item_id) VALUES
+    (1, 24774), -- Algae Covered Stiletto (Ofossaa the Enlightened)
+    (1, 27272), -- Intricately Etched Seashell (Ofossaa the Enlightened)
+    (1, 22990), -- Gem Encrusted Axe (Krziik the Mighty)
+    (1, 10945), -- Ring of Algae (Grioihin the Wise)
+    (1, 16605), -- Seaweed Woven Leggings (Grioihin the Wise)
+    (1, 27994), -- Lute of the Flowing Waters (Grioihin the Wise)
+    (1, 9488),  -- Abalone Engraved Tribal Mask (Hydrotha)
+    (1, 10654); -- Moss Encrusted Band (Hydrotha)
+
+-- Earthen Overseer: Warlord Gintolaken and Avatar of Earth.
+INSERT INTO jan_time_theme_item (pool_id, item_id) VALUES
+    (2, 16158), -- Bands of Earthen Energy
+    (2, 15002), -- Chestguard of Enchanted Marble
+    (2, 20621), -- Earthen Bile
+    (2, 24879), -- Earthspined Staff
+    (2, 11402), -- Leaf-twined Guards
+    (2, 24695), -- Reinforced Mephit Talon
+    (2, 10137), -- Ring of Flowing Stones
+    (2, 24585); -- Sword of Primordial Power
+
+-- Kazrok of Fire: Blazzax, Pyronis, Magmaton, and Quavonis.
+INSERT INTO jan_time_theme_item (pool_id, item_id) VALUES
+    (3, 20507), -- Blackflame Sphere
+    (3, 15814), -- Cape of Flames
+    (3, 12082), -- Cloak of Combustion
+    (3, 7767); -- Necklace of Reflected Flames
+
+-- Rythor of the Undead: Bertoxxulous, Saryrn, Terris, Rallos, and Mithaniel Marr.
+INSERT INTO jan_time_theme_item (pool_id, item_id) VALUES
+    (4, 7770), -- Black Collar of Boundless Might
+    (4, 24576), -- Blade of the Tempest
+    (4, 19082), -- Boots of the Warmaster
+    (4, 27815), -- Bow of Contortion
+    (4, 15806), -- Cape Embroidered with Runes
+    (4, 10127), -- Carved Bone Ring
+    (4, 10241), -- Circle of Rotting Flesh
+    (4, 15804), -- Cloak of the Wrulons
+    (4, 24647), -- Dart of Immobility
+    (4, 19079), -- Decayed Shoes of the Plaguebringer
+    (4, 15844), -- Fearsome Midnight Cloak
+    (4, 8773), -- Gemstone Choker
+    (4, 26087), -- Greatstaff of Misery
+    (4, 9485), -- Grimfaced Visor
+    (4, 11019), -- Indigo Snake Bracelet
+    (4, 9463), -- Knucklebone Beaded Veil
+    (4, 4118), -- Miserable Bauble
+    (4, 27407), -- Orb of Infinite Terror
+    (4, 9469), -- Radiant Mask of the Disease Lord
+    (4, 9436), -- Red Eyed Mask of Rage
+    (4, 13684), -- Sable Lined Mantle
+    (4, 20623), -- Signet of the Advisor
+    (4, 26865), -- Symbol of the Plaguebringer
+    (4, 21866), -- The Rotting Fist
+    (4, 22982), -- Twin-blade of Sorrow
+    (4, 15843), -- Unadorned Cloak of Battle
+    (4, 15873), -- Valiant Belt of Fallen Heroes
+    (4, 5975); -- War Charm of Crossed Blades
+
+-- Phase 3 waves 1, 3, and 5: Rallos Zek the Warlord, Tallon Zek, and Vallon Zek.
+INSERT INTO jan_time_theme_item (pool_id, item_id) VALUES
+    (5, 26739), -- Battle Fists
+    (5, 7770), -- Black Collar of Boundless Might
+    (5, 19082), -- Boots of the Warmaster
+    (5, 22907), -- Furious Hammer of Zek
+    (5, 15872), -- Girdle of the Tactician
+    (5, 9485), -- Grimfaced Visor
+    (5, 22879), -- Obsidian Scimitar of War
+    (5, 7768), -- Pendant of the Triumphant Victor
+    (5, 9436), -- Red Eyed Mask of Rage
+    (5, 25228), -- Resplendent War Maul
+    (5, 5797), -- Tallon's War Charm
+    (5, 7771), -- Veteran's Battle Charm
+    (5, 9483), -- Visor of Endless Sight
+    (5, 5975), -- War Charm of Crossed Blades
+    (5, 27989); -- Warmaster's Recurved Longbow
+
+-- Terlok of Earth: A Mystical Arbitor of Earth.
+INSERT INTO jan_time_theme_item (pool_id, item_id) VALUES
+    (7, 27290), -- Aegis of the Earth
+    (7, 15840), -- Cloak of Flickering Flame
+    (7, 3223); -- Earring of Living Earth
+
+-- Ralthos Enrok: Terris Thule.
+INSERT INTO jan_time_theme_item (pool_id, item_id) VALUES
+    (9, 10127), -- Carved Bone Ring
+    (9, 15844), -- Fearsome Midnight Cloak
+    (9, 11019), -- Indigo Snake Bracelet
+    (9, 9463), -- Knucklebone Beaded Veil
+    (9, 13684); -- Sable Lined Mantle
+
+-- War Shapen Emissary and Gutripping War Beast: Saryrn.
+INSERT INTO jan_time_theme_item (pool_id, item_id) VALUES
+    (10, 15806), -- Cape Embroidered with Runes
+    (10, 26087), -- Greatstaff of Misery
+    (10, 4118), -- Miserable Bauble
+    (10, 27407), -- Orb of Infinite Terror
+    (10, 22982), -- Twin-blade of Sorrow
+    (10, 15843); -- Unadorned Cloak of Battle
+
+-- Wave 2 has a dedicated roll for the Torch of Lxvanvom.
+INSERT INTO jan_time_theme_item (pool_id, item_id) VALUES (6, 21893);
 
 -- Elemental armor molds and patterns, selected as one item per success.
 INSERT IGNORE INTO jan_time_theme_item (pool_id, item_id) VALUES
@@ -284,18 +321,21 @@ CREATE TEMPORARY TABLE jan_time_theme_required (
     CONSTRAINT jan_time_theme_ready CHECK (ok = 1)
 );
 INSERT INTO jan_time_theme_required
-SELECT COUNT(DISTINCT pool_id) = 10
-FROM jan_time_theme_item
-WHERE pool_id BETWEEN 1 AND 10;
+SELECT COUNT(*) > 0 AND COUNT(*) = COUNT(i.id)
+FROM jan_time_theme_item t
+LEFT JOIN items i ON i.id = t.item_id AND i.slots <> 0 AND i.itemtype <> 27
+WHERE t.pool_id <> 12;
 INSERT INTO jan_time_theme_required
 SELECT COUNT(DISTINCT t.item_id) = 24
 FROM jan_time_theme_item t
 JOIN items i ON i.id = t.item_id
 WHERE t.pool_id = 12;
 INSERT INTO jan_time_theme_required
-SELECT COUNT(*) = 1
-FROM lootdrop
-WHERE name = 'PQ Xegony Event Mini Loot';
+SELECT COUNT(*) = 12 AND COUNT(*) = COUNT(i.id)
+FROM lootdrop d
+JOIN lootdrop_entries e ON e.lootdrop_id = d.id
+LEFT JOIN items i ON i.id = e.item_id AND i.slots <> 0 AND i.itemtype <> 27
+WHERE d.name = 'PQ Xegony Event Mini Loot';
 
 INSERT INTO lootdrop (name)
 SELECT p.drop_name
@@ -306,6 +346,13 @@ WHERE p.pool_id <> 11 AND d.id IS NULL;
 UPDATE jan_time_theme_pool p
 JOIN lootdrop d ON d.name = p.drop_name
 SET p.lootdrop_id = d.id;
+
+-- Remove retired items from the Time gear pools when reapplying.
+DELETE e
+FROM lootdrop_entries e
+JOIN jan_time_theme_pool p ON p.lootdrop_id = e.lootdrop_id
+LEFT JOIN jan_time_theme_item i ON i.pool_id = p.pool_id AND i.item_id = e.item_id
+WHERE p.pool_id NOT IN (11, 12) AND i.item_id IS NULL;
 
 INSERT INTO lootdrop_entries (lootdrop_id, item_id, item_charges, equip_item, chance)
 SELECT p.lootdrop_id, i.item_id, 1, 0, 100
@@ -320,8 +367,8 @@ CREATE TEMPORARY TABLE jan_time_theme_boss (
     PRIMARY KEY (npc_id, pool_id)
 );
 INSERT INTO jan_time_theme_boss (npc_id, pool_id) VALUES
-    (223037, 1), -- Anar of Water: Krziik/Hydrotha loot
-    (223032, 2), -- Terlok of Earth: Gintolaken/Avatar of Earth loot
+    (223037, 1), -- Anar of Water: equipment from the four Water minis
+    (223032, 7), -- Terlok of Earth: A Mystical Arbitor of Earth loot
     (223018, 3), -- Kazrok of Fire: named fire loot
     (223029, 4), -- Rythor of the Undead: Bert/Saryrn/Terris/Zek/Mith Marr loot
     (223044, 11), -- Neimon of Air: Xegony event mini loot
@@ -330,23 +377,44 @@ INSERT INTO jan_time_theme_boss (npc_id, pool_id) VALUES
     (223074, 10), -- War Shapen Emissary: Saryrn loot
     (223073, 10), -- Gutripping War Beast: Saryrn loot
     (223076, 9), -- Ralthos Enrok: Terris loot
-    (223084, 5), (223083, 5), -- P3 wave 1: Rallos/Zek loot
-    (223090, 6), (223091, 6), -- P3 wave 2: Bertoxxulous loot
-    (223096, 5), (223097, 5), -- P3 wave 3: Rallos/Zek loot
-    (223101, 7), (223105, 7), -- P3 wave 4: Cazic loot
-    (223109, 5), (223108, 5), -- P3 wave 5: Rallos/Zek loot
-    (223115, 8), (223116, 8), -- P3 wave 6: Innoruuk loot
-    (223124, 9), (223123, 9), -- P3 wave 7: Terris loot
-    (223132, 10), (223131, 10); -- P3 wave 8: Saryrn loot
+    (223084, 5), (223083, 5), -- P3 wave 1: Tier 3 Zek loot
+    (223090, 6), (223091, 6), -- P3 wave 2: Torch of Lxvanvom
+    (223096, 5), (223097, 5), -- P3 wave 3: Tier 3 Zek loot
+    (223101, 12), (223105, 12), -- P3 wave 4: Elemental armor
+    (223109, 5), (223108, 5), -- P3 wave 5: Tier 3 Zek loot
+    (223115, 12), (223116, 12), -- P3 wave 6: Elemental armor
+    (223124, 12), (223123, 12), -- P3 wave 7: Elemental armor
+    (223132, 12), (223131, 12); -- P3 wave 8: Elemental armor
 
--- P1 elemental bosses also receive one separate Elemental armor roll.
+-- These armor rolls are independent of the equipment rolls above.
 INSERT INTO jan_time_theme_boss (npc_id, pool_id) VALUES
-    (223037, 12), (223032, 12), (223018, 12), (223044, 12);
+    (223037, 12), -- Anar of Water
+    (223032, 12), -- Terlok of Earth
+    (223018, 12), -- Kazrok of Fire
+    (223044, 12), -- Neimon of Air
+    (223072, 12), -- Earthen Overseer
+    (223073, 12), -- Gutripping War Beast
+    (223074, 12), -- War Shapen Emissary
+    (223075, 12), -- Windshapen Warlord of Air
+    (223076, 12); -- Ralthos Enrok
 
 INSERT INTO jan_time_theme_required
-SELECT COUNT(*) = 30
+SELECT COUNT(*) = 35
 FROM jan_time_theme_boss b
 JOIN jan_time_boss base ON base.npc_id = b.npc_id;
+
+-- Remove retired rolls if this patch is reapplied over the earlier draft.
+DELETE e
+FROM loottable_entries e
+JOIN jan_time_boss b ON b.bonus_table_id = e.loottable_id
+JOIN lootdrop d ON d.id = e.lootdrop_id
+WHERE (b.npc_id = 223032 AND d.name = 'PQ Jan Time Theme - Earth')
+   OR (b.npc_id IN (223083, 223084, 223090, 223091, 223096, 223097,
+                    223101, 223105, 223108, 223109, 223115, 223116,
+                    223123, 223124, 223131, 223132)
+       AND d.name IN ('PQ Jan Time Theme - Rallos', 'PQ Jan Time Theme - Bertoxxulous',
+                      'PQ Jan Time Theme - Cazic', 'PQ Jan Time Theme - Innoruuk',
+                      'PQ Jan Time Theme - Terris', 'PQ Jan Time Theme - Saryrn'));
 
 INSERT INTO loottable_entries
     (loottable_id, lootdrop_id, multiplier, probability, droplimit, mindrop, multiplier_min)
@@ -367,5 +435,5 @@ SET n.loottable_id = b.bonus_table_id
 WHERE n.loottable_id = b.original_table_id;
 
 DROP TEMPORARY TABLE jan_time_theme_required, jan_time_theme_boss,
-    jan_time_theme_item, jan_time_theme_source, jan_time_theme_sources_required,
+    jan_time_theme_item,
     jan_time_theme_pool, jan_time_required, jan_time_boss, jan_time_item, jan_time_pool;
