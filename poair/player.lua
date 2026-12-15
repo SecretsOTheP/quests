@@ -1,5 +1,16 @@
 local authorizations = {};
+local rainbow_authorizations = {};
 local AUTHORIZATION_SECONDS = 300;
+local RAINBOW_AUTHORIZATION_SECONDS = 3600;
+local WIND_ETCHED_KEY = 28638;
+local PRISMATIC_RECLUSE = 215001;
+local RAINBOW_RECLUSE_TAG = "xegony_mini_rainbow_recluse";
+local RAINBOW_RECLUSE_LOCS = {
+	{-22, 0, 2},
+	{-12, 0, 2},
+	{-17, -5, 2},
+	{-17, 5, 2},
+};
 
 local function GetAuthorizationKey(client)
 	local raid = client:GetRaid();
@@ -15,16 +26,33 @@ local function GetAuthorizationKey(client)
 	return nil;
 end
 
-local function Authorize(client)
+local function Authorize(client, grants, duration)
 	local key = GetAuthorizationKey(client);
-	if ( key ) then
-		authorizations[key] = eq.clock() + AUTHORIZATION_SECONDS;
+	if key then
+		grants[key] = eq.clock() + duration;
 	end
 end
 
-local function HasAuthorization(client)
+local function HasAuthorization(client, grants)
 	local key = GetAuthorizationKey(client);
-	return key and authorizations[key] and eq.clock() < authorizations[key];
+	return key and grants[key] and eq.clock() < grants[key];
+end
+
+local function SpawnRainbowRecluses()
+	local npcs = eq.get_entity_list():GetNPCList();
+	for npc in npcs.entries do
+		if npc.valid and npc:GetNPCTypeID() == PRISMATIC_RECLUSE and npc:GetHP() > 0
+			and npc:GetEntityVariable(RAINBOW_RECLUSE_TAG) == "1" then
+			return;
+		end
+	end
+
+	for _, loc in ipairs(RAINBOW_RECLUSE_LOCS) do
+		local npc = eq.spawn2(PRISMATIC_RECLUSE, 0, 0, loc[1], loc[2], loc[3], 130);
+		if npc and npc.valid then
+			npc:SetEntityVariable(RAINBOW_RECLUSE_TAG, "1");
+		end
+	end
 end
 
 function MoveGroup(zone, client, dist, x, y, z, h)
@@ -87,30 +115,38 @@ end
 
 function event_click_door(e)
 	local door_id = e.door:GetDoorID();
+	if door_id ~= 1 and door_id ~= 3 then
+		return;
+	end
 
-	if ( door_id == 1 ) then -- Xegony rainbow
-		local has_key = e.self:GetItemIDAt(0) == 28638; -- Wind Etched Key
-		if ( has_key and not e.self:GetGM() and not e.self:KeyRingCheck(28638) ) then
-			e.self:KeyRingAdd(28638);
-		end
-		local has_keyring_key = not e.self:GetGM() and e.self:KeyRingCheck(28638);
+	local client = e.self;
+	local is_mini_rainbow = door_id == 3;
+	local grants = is_mini_rainbow and rainbow_authorizations or authorizations;
+	local duration = is_mini_rainbow and RAINBOW_AUTHORIZATION_SECONDS or AUTHORIZATION_SECONDS;
+	local has_key = client:GetItemIDAt(0) == WIND_ETCHED_KEY;
+	if has_key and not client:GetGM() and not client:KeyRingCheck(WIND_ETCHED_KEY) then
+		client:KeyRingAdd(WIND_ETCHED_KEY);
+	end
+	local has_keyring_key = not client:GetGM() and client:KeyRingCheck(WIND_ETCHED_KEY);
 
-		if ( has_key or has_keyring_key ) then
-			Authorize(e.self);
-		end
+	if has_key or has_keyring_key then
+		Authorize(client, grants, duration);
+	end
 
-		if ( has_key or has_keyring_key or HasAuthorization(e.self) or e.self:GetGM() ) then
-			e.self:MovePC(215, -617, 5, 1450, 64 * 2);
+	if has_key or has_keyring_key or HasAuthorization(client, grants) or client:GetGM() then
+		client:MovePC(215, -617, 5, 1450, 64 * 2);
 
-			if ( e.self:GetPet().valid ) then
-				if ( e.self:GetPet():Charmed() ) then
-					e.self:GetPet():BuffFadeByEffect(22); -- charm
-				else
-					e.self:GetPet():GMMove(-617, 5, 1450, 0);
-				end
+		local pet = client:GetPet();
+		if pet.valid then
+			if pet:Charmed() then
+				pet:BuffFadeByEffect(22); -- charm
+			else
+				pet:GMMove(-617, 5, 1450, 0);
 			end
-
-			eq.get_entity_list():RemoveFromHateLists(e.self);
 		end
-	end	
+
+		eq.get_entity_list():RemoveFromHateLists(client);
+	elseif is_mini_rainbow then
+		SpawnRainbowRecluses();
+	end
 end
