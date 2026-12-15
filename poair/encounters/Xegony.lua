@@ -142,7 +142,7 @@ end
 
 function AddCombat(e)
 	if ( e.joined ) then
-		eq.set_timer("drophate", 1000);
+		eq.set_timer("drophate", math.random(45000, 60000));
 	else
 		eq.stop_timer("drophate");
 	end
@@ -150,26 +150,24 @@ end
 
 function AddTimer(e)
 	if ( e.timer == "drophate") then
+		eq.set_timer("drophate", math.random(45000, 60000));
 	
-		if ( math.random() < 0.06666 ) then -- averages to once per 15 seconds
-		
-			local target = e.self:GetTarget();			
-			if ( target and target.valid ) then
+		local target = e.self:GetTarget();
+		if ( target and target.valid ) then
 			
-				local xegony = eq.get_entity_list():GetNPCByNPCTypeID(XEGONY_TYPE);
-				if ( xegony and xegony.valid and xegony:CalculateDistance(e.self:GetX(), e.self:GetY(), e.self:GetZ()) < 30 ) then
+			local xegony = eq.get_entity_list():GetNPCByNPCTypeID(XEGONY_TYPE);
+			if ( xegony and xegony.valid and xegony:CalculateDistance(e.self:GetX(), e.self:GetY(), e.self:GetZ()) < 30 ) then
 				
-					-- if adds are very close to Xegony, then just reset hate to 1 instead of drop entirely
-					-- this behavior was witnessed on Live servers
-					e.self:SetHate(target, 1);
-					--eq.debug(e.self:GetName().." reduced target's hate ("..target:GetName()..")", 2);
-				else
-					e.self:RemoveFromHateList(target);
-					--eq.debug(e.self:GetName().." dropped target from hate list ("..target:GetName()..")", 2);
-				end
+				-- if adds are very close to Xegony, then just reset hate to 1 instead of drop entirely
+				-- this behavior was witnessed on Live servers
+				e.self:SetHate(target, 1);
+				--eq.debug(e.self:GetName().." reduced target's hate ("..target:GetName()..")", 2);
+			else
+				e.self:RemoveFromHateList(target);
+				--eq.debug(e.self:GetName().." dropped target from hate list ("..target:GetName()..")", 2);
 			end
 		end
-	end
+end
 end
 
 function event_encounter_load(e)

@@ -160,7 +160,7 @@ end
 function BossCombat(e)
 	if ( e.joined ) then
 		eq.resume_timer("adds");
-		eq.set_timer("drophate", 1000);
+		eq.set_timer("drophate", math.random(45000, 60000));
 		eq.stop_timer("depop_adds");
 		addWave = 0;
 	else
@@ -184,16 +184,14 @@ function BossTimer(e)
 	-- Depop is deferred; an already-due adds timer may still arrive after cleanup.
 	if not guard:owns(e.self) then eq.stop_timer(e.timer); return; end
 	if ( e.timer == "drophate") then
+		eq.set_timer("drophate", math.random(45000, 60000));
+		local target = e.self:GetTarget();
+		if ( target and target.valid ) then
+			local hate = e.self:GetHateAmount(target);
 
-		if ( math.random() < 0.05 ) then -- averages to once every 20 seconds
-			local target = e.self:GetTarget();
-			if ( target and target.valid ) then
-				local hate = e.self:GetHateAmount(target);
-
-				if ( hate > 0 ) then
-					e.self:SetHate(target, math.max(1, math.floor(hate * 0.01)));
-					eq.debug(e.self:GetName().." reduced hate on "..target:GetName().." to 1%", 2);
-				end
+			if ( hate > 0 ) then
+				e.self:SetHate(target, math.max(1, math.floor(hate * 0.01)));
+				eq.debug(e.self:GetName().." reduced hate on "..target:GetName().." to 1%", 2);
 			end
 		end
 		
