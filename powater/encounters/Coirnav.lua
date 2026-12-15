@@ -59,7 +59,10 @@ local SPAWN_LOCS = {
 };
 
 -- Encounter-owned recovery: an NPC depop cannot remove the deadline.
-local EVENT_SECONDS, FAILURE_SECONDS, SUCCESS_SECONDS = 900,1200,496800;
+local EVENT_SECONDS, FAILURE_SECONDS, SUCCESS_SECONDS = 1500,1200,496800;
+local LEGACY_EVENT_SECONDS = 900;
+local FINAL_ADD_COUNT = 15;
+local FINAL_ADD_INTERVAL_SECONDS = 72;
 local WATCHDOG_MS, MISSING_GRACE = 1000,10;
 local FIENDS={VAPORFIEND_TYPE,ICEFIEND_TYPE,WATERFIEND_TYPE};
 local MINIS={PWELON_TYPE,NRINDA_TYPE,VAMUIL_TYPE};
@@ -116,7 +119,11 @@ local function Load()
         restored[slot]={typ=t,entity=id,kind=kind,status=status};
     end end
     if n[1]>=1 and n[1]<=3 then
-        if n[5]<1 or n[10]==0 or n[4]~=n[3]+EVENT_SECONDS then return bad("Invalid active event clock/identity");end
+        -- Keep the saved deadline for attempts that started before this update.
+        local duration = n[4] - n[3];
+        if n[5]<1 or n[10]==0 or (duration~=EVENT_SECONDS and duration~=LEGACY_EVENT_SECONDS) then
+            return bad("Invalid active event clock/identity");
+        end
         local expected=n[5]*26+(n[1]>=2 and 3 or 0);
         if #restored~=expected or(n[1]>=2 and(n[5]~=3 or n[6]~=75))then return bad("Saved phase does not match completed wave milestones");end
         local count=0;
@@ -215,7 +222,7 @@ local function Ready(n,announce)
 end
 Fail=function(reason,force)
     if not Active()and not force then return;end
-    -- Only the fifteen-minute deadline is a raid failure. Anything else means the encounter lost
+    -- Only the event deadline is a raid failure. Anything else means the encounter lost
     -- track of its own NPCs; snapshot the state before it is reset so the cause can be traced.
     local fault=Now()<deadline;
     local snapshot=string.format("time=%d attempt=%d phase=%s waves=%d kills=%d records=%d elapsed=%ds | %s",
@@ -233,7 +240,7 @@ Fail=function(reason,force)
     if Live(n)then n:CastSpell(1099,n:GetID());end
 end
 local function Expired()
-    if Active()and Now()>=deadline then Fail("The original fifteen-minute event deadline expired.");return true;end
+    if Active()and Now()>=deadline then Fail("The event deadline expired.");return true;end
     return false;
 end
 local function EnsureInitialized()if not initialized then Initialize();end end
@@ -259,12 +266,18 @@ local function SpawnWave(w)
 end
 local function LingWave()
     if phase~=3 or Expired()then return;end
-    creatingLing=true;for _,loc in ipairs(SPAWN_LOCS)do
+    creatingLing=true;
+    for spawnIndex=1,FINAL_ADD_COUNT do
+        local loc=SPAWN_LOCS[spawnIndex];
         local typ=eq.ChooseRandom(VAPORLING_TYPE,ICELING_TYPE,WATERLING_TYPE);
         local n=eq.spawn2(typ,70,0,loc[1],loc[2],loc[3],0);
         if not Live(n)then creatingLing=false;Fail("Final reinforcement spawn failed.");return;end
         n:SetEntityVariable("coirnav_ling_attempt",tostring(attempt));
-    end;creatingLing=false;nextLing=Now()+49;Save();Log("WAVE","Final reinforcements spawned; next wave in 49 seconds.");
+    end
+    creatingLing=false;
+    nextLing=Now()+FINAL_ADD_INTERVAL_SECONDS;
+    Save();
+    Log("WAVE","Final reinforcements spawned; next wave in "..FINAL_ADD_INTERVAL_SECONDS.." seconds.");
 end
 Advance=function()
     if building or not Active()or Expired()then return;end
@@ -345,7 +358,7 @@ Initialize=function()
         local orphan=false;local el=eq.get_entity_list();for _,id in ipairs(NPCIDs())do local actor=el:GetNPCByID(id);if Live(actor)and ACTORS[actor:GetNPCTypeID()]and actor:GetSpawnPointID()==0 then orphan=true;break;end end
         if orphan then Fail("Untracked pre-recovery attempt found.",true);elseif n then Ready(n,false);elseif why then Log("ERROR",why.."; preserving unknown native boss cooldown.");end
     elseif n then Ready(n,false);end
-    initialized=true;Save();Log("LOAD","Persistent fifteen-minute deadline and encounter-owned recovery active; red RP and GM-only diagnostics enabled.");
+    initialized=true;Save();Log("LOAD","Persistent event deadline and encounter-owned recovery active; red RP and GM-only diagnostics enabled.");
 end
 local function Watchdog()
     EnsureInitialized();local n=Boss();
@@ -355,12 +368,17 @@ local function Watchdog()
         if not n or not OwnedBoss(n,false)then missing.boss=missing.boss or Now();if Now()-missing.boss>=MISSING_GRACE then Fail("Coirnav disappeared/replaced without a confirmed kill.");return;end;else missing.boss=nil;end
         if phase==1 then if waves<2 and Now()>=started+180 then SpawnWave(2);end;if Active()and waves<3 and Now()>=started+300 then SpawnWave(3);end end
         if not Active()then return;end
-        local warningAt={600,720,840};local warningText={
+        local warningAt={deadline-300,deadline-180,deadline-60};local warningText={
             "The waters churn as three voices rise as one through Coirnav, echoing throughout the reef. \"The powers of Povar, E`ci and Tarew Marr are bound within me. You will not break the will of the Triumvirate!\"",
             "Ice spreads across the reef as vapor coils around Coirnav's towering form. His voice rolls through the depths. \"Our power gathers, and your time dwindles. Struggle against the currents! Spend what strength you have left. These waters will yield to no invader!\"",
             "The reef trembles beneath the gathering fury of water, ice and vapor. Coirnav's voice resounds through the depths. \"Your time is nearly spent! Finish what you began. Soon the united power of the Triumvirate shall sweep you from this domain!\""
         };
-        while warningAt[nextWarning]and Now()>=started+warningAt[nextWarning]do RP(warningText[nextWarning]);Log("WARNING","Time warning at "..(warningAt[nextWarning]/60).." minutes.");nextWarning=nextWarning+1;Save();end
+        while warningAt[nextWarning]and Now()>=warningAt[nextWarning]do
+            RP(warningText[nextWarning]);
+            Log("WARNING","Time warning at "..((warningAt[nextWarning]-started)/60).." minutes.");
+            nextWarning=nextWarning+1;
+            Save();
+        end
         local el=eq.get_entity_list();for slot,r in ipairs(records)do if r.status==0 then
             local actor=el:GetNPCByID(r.entity);
             if not Live(actor)or not Tagged(actor,r,slot,false)then missing[slot]=missing[slot]or Now();if Now()-missing[slot]>=MISSING_GRACE then Fail("Actor slot "..slot.." type "..r.typ.." disappeared/replaced without a confirmed kill.");return;end;else missing[slot]=nil;end
