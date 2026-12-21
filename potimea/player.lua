@@ -2,7 +2,6 @@ local Cycle = require("potime_cycle");
 local POTIMEA_CONTROLLER_TYPE = 219053;
 local POTIMEB_CONTROLLER_TYPE = 223077;
 local DIALS = { 2, 4, 1, 5, 3 };
-local PUBLIC_MIN_TRIAL_RAIDERS = 7;
 
 local blocks = {};
 
@@ -17,9 +16,7 @@ local function ForeignTimeLockouts(timerData, killData, now)
 		local deadline = tonumber(value);
 		if ( not deadline or deadline == math.huge ) then return false, false end
 		count = count + 1;
-		if ( deadline * 100 > now ) then
-			active = true;
-		end
+		if ( deadline * 100 >= now ) then active = true end
 	end
 	return active, count == 12;
 end
@@ -68,23 +65,9 @@ function event_click_door(e)
 			e.self:Message(13, "You lack the will to pass through this portal safely.");
 			return;
 		end
-		local currentGuildID = eq.get_zone_guild_id();
-		local newRaidAccess = raid.valid and raid.CanRaidEngageRaidTarget ~= nil;
-		if ( not e.self:GetGM() ) then
-			if ( currentGuildID == 1 or not newRaidAccess ) then
-				if ( not raid.valid or raid:RaidCount() < PUBLIC_MIN_TRIAL_RAIDERS ) then
-					e.self:Message(13, "Gather your forces before entering the Plane of Time.");
-					return;
-				end
-			elseif ( not raid.valid or e.self:GuildID() == 1
-				or not raid:CanRaidEngageRaidTarget(currentGuildID) ) then
-				if ( e.self.MessageGuildInstanceEntryDenied ~= nil ) then
-					e.self:MessageGuildInstanceEntryDenied(currentGuildID, 223);
-				else
-					e.self:Message(13, "This portal needs two online raiders at level 46 or higher. One must be in the host guild.");
-				end
-				return;
-			end
+		if ( not e.self:GetGM() and (not raid.valid or raid:RaidCount() < 7) ) then
+			e.self:Message(13, "You don't have sufficient power to affect things in the Plane of Time. Gather your forces to increase your strength.");
+			return;
 		end
 
 		local qglobals = eq.get_qglobals(e.self);
@@ -92,6 +75,7 @@ function event_click_door(e)
 		if ( qglobals.time_instance ) then
 			instanceID = tonumber(qglobals.time_instance) or 0;
 		end
+		local currentGuildID = eq.get_zone_guild_id();
 		local helper = 0;
 		local timelineGlobals = eq.get_qglobals(POTIMEB_CONTROLLER_TYPE, 223);
 		if ( instanceID > 0 ) then
@@ -131,7 +115,7 @@ function event_click_door(e)
 				return;
 			end
 			if ( active ) then
-				if ( not newRaidAccess or currentGuildID <= 1 or currentGuildID == 4294967295 ) then
+				if ( currentGuildID <= 1 or currentGuildID == 4294967295 ) then
 					e.self:Message(13, "The portal recoils from your touch. Your fate is bound to another guild's thread of time.");
 					return;
 				end

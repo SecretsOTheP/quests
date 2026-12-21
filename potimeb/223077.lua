@@ -340,7 +340,7 @@ function HasActiveTimeLockouts(timerData)
 		local deadline = tonumber(value);
 		if ( not deadline or deadline == math.huge ) then return false, false; end
 		count = count + 1;
-		if ( deadline * 100 > now ) then active = true; end
+		if ( deadline * 100 >= now ) then active = true; end
 	end
 	return active, count == 12;
 end
