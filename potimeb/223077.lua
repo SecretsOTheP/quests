@@ -117,17 +117,18 @@ function Unpacket(s, numberize, returnTable)
 end
 
 -- only called when client is about to zone over from clicking dial
-function AddValidPlayer(charID, dialNum)
+function AddValidPlayer(charID, dialNum, helper)
 	for i in ipairs(validPlayers) do
 		if ( validPlayers[i][1] == charID ) then
 			validPlayers[i][2] = os.time();
 			validPlayers[i][3] = dialNum;
 			validPlayers[i][4] = true;					-- zoned in from dial click? turns false shortly after zoning over
+			validPlayers[i][6] = helper;
 			validPlayers[i][5] = bossEngagedTime;		-- phase 4-6 raid boss engaged time that is set when CheckValidPlayers() is called after pull
 			return;
 		end
 	end
-	table.insert(validPlayers, { charID, os.time(), dialNum, true, bossEngagedTime });
+	table.insert(validPlayers, { charID, os.time(), dialNum, true, bossEngagedTime, helper });
 end
 
 -- sort list so late zoners are at bottom
@@ -339,7 +340,7 @@ function HasActiveTimeLockouts(timerData)
 		local deadline = tonumber(value);
 		if ( not deadline or deadline == math.huge ) then return false, false; end
 		count = count + 1;
-		if ( deadline * 100 >= now ) then active = true; end
+		if ( deadline * 100 > now ) then active = true; end
 	end
 	return active, count == 12;
 end
@@ -419,6 +420,13 @@ function SetInstanceGlobals()
 end
 
 function SavePlayerInstance(client)
+	local charID = client:CharacterID();
+	for _, player in ipairs(validPlayers) do
+		if ( player[1] == charID and player[6] ) then
+			player[4] = false;
+			return;
+		end
+	end
 	-- Preserve long-lived character bindings; entry checks use the saved loot
 	-- deadlines, so early participants cannot evade a later boss's lockout.
 	eq.target_global("time_instance", tostring(zoneInstanceID), "D30", 0, client:CharacterID(), 0);
@@ -898,11 +906,11 @@ eq.debug("zone inactive and player has no instance; creating new instance and no
 			return;
 		end
 		
-		local charID, dialNum = Unpacket(e.data, true);
+		local charID, dialNum, helper = Unpacket(e.data, true);
 		
 		if ( charID and dialNum ) then
 			-- keep track of who zoned over via dial and their zone-in time so we can boot the right people when necessary
-			AddValidPlayer(charID, dialNum);
+			AddValidPlayer(charID, dialNum, helper == 1);
 			--eq.debug("character ID "..charID.." about to zone over");
 		end
 	

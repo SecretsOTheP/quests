@@ -5,6 +5,8 @@ local RAINBOW_AUTHORIZATION_SECONDS = 3600;
 local WIND_ETCHED_KEY = 28638;
 local PRISMATIC_RECLUSE = 215001;
 local RAINBOW_RECLUSE_TAG = "xegony_mini_rainbow_recluse";
+local RAINBOW_RECLUSE_COOLDOWN_SECONDS = 600;
+local rainbow_recluse_ready_at = 0;
 local RAINBOW_RECLUSE_LOCS = {
 	{-22, 0, 2},
 	{-12, 0, 2},
@@ -46,6 +48,14 @@ local function SpawnRainbowRecluses()
 			return;
 		end
 	end
+
+	-- One keyless spawn per instance every 10 minutes.
+	-- Use epoch seconds because the quest clock wraps every 2^32 milliseconds.
+	local now = os.time();
+	if now < rainbow_recluse_ready_at then
+		return;
+	end
+	rainbow_recluse_ready_at = now + RAINBOW_RECLUSE_COOLDOWN_SECONDS;
 
 	for _, loc in ipairs(RAINBOW_RECLUSE_LOCS) do
 		local npc = eq.spawn2(PRISMATIC_RECLUSE, 0, 0, loc[1], loc[2], loc[3], 130);
