@@ -99,7 +99,8 @@ function event_signal(e)
 			return;
 		end
 		
-		local charID, dialNum, raidID, instanceID = Unpacket(e.data, true);		
+		local charID, dialNum, raidID, instanceID, helper = Unpacket(e.data, true);
+		helper = helper == 1;
 		if ( not charID or not dialNum or dialNum < 1 or dialNum > 5 or dialNum % 1 ~= 0 or not raidID or not instanceID ) then return end
 		local client = eq.get_entity_list():GetClientByCharID(charID);
 		if ( not client or not client.valid ) then return end
@@ -115,9 +116,14 @@ function event_signal(e)
 			return;
 		end
 
+		if ( helper and (activePhase < 1 or (activePhase == 6 and quarmState == 5)) ) then
+			client:Message(13, "Your saved timeline allows you to assist an active raid. Have someone from the host guild open the portal first.");
+			return;
+		end
+
 		if ( activeRaidID == 0 and activeInstanceID == 0 and activePhase == 0 ) then
 			-- TimeB is inactive and not cooling down, relay signal
-			pendingStartData = e.data..";"..charName;
+			pendingStartData = charID..";"..dialNum..";"..raidID..";"..instanceID..";"..charName;
 			startSignalTries = 12;
 			SignalTimeB(1, pendingStartData);
 			eq.set_timer("start_retry", 5000);
@@ -133,7 +139,7 @@ function event_signal(e)
 
 			if ( instanceGuildID == currentGuildID ) then
 			-- Converge an obsolete same-guild pointer on the loaded guild timeline.
-			e.data = charID..";"..dialNum..";"..raidID..";"..activeInstanceID;
+			e.data = charID..";"..dialNum..";"..raidID..";"..activeInstanceID..";"..(helper and 1 or 0);
 			event_signal(e);
 			return;
 			end
@@ -162,7 +168,7 @@ function event_signal(e)
 				client:Message(13, "The portal recoils from your touch. Your fate is already bound to another thread of time.");
 			else
 				-- send player into active instance even though IDs don't match
-				e.data = charID..";"..dialNum..";"..raidID..";"..activeInstanceID;
+				e.data = charID..";"..dialNum..";"..raidID..";"..activeInstanceID..";"..(helper and 1 or 0);
 				event_signal(e);
 				return;
 			end
@@ -172,7 +178,7 @@ function event_signal(e)
 				eq.debug("Rebinding active Time instance "..activeInstanceID.." from raid "..activeRaidID.." to raid "..raidID);
 				activeRaidID = raidID;
 				SignalTimeB(9, "3;"..raidID);
-				e.data = charID..";"..dialNum..";"..raidID..";"..activeInstanceID;
+				e.data = charID..";"..dialNum..";"..raidID..";"..activeInstanceID..";"..(helper and 1 or 0);
 				event_signal(e);
 		return;
 
@@ -211,7 +217,16 @@ function event_signal(e)
 					end
 				end
 
-				SignalTimeB(3, client:CharacterID()..";"..dialNum);
+				-- Keep the existing key so current Quarm helpers retain their loot restriction.
+				local helperKey = "time_quarm_helper_"..eq.get_zone_guild_id();
+				if ( helper ) then
+					eq.target_global(helperKey, "1", "D8", 0, charID, 0);
+					client:Message(13, "You may fight alongside this raid. Your saved timeline remains in effect and you cannot loot in this copy.");
+				elseif ( eq.get_qglobals(client)[helperKey] == "1" ) then
+					-- A normal admission after the original lockout expires restores looting.
+					eq.target_global(helperKey, "0", "M1", 0, charID, 0);
+				end
+				SignalTimeB(3, client:CharacterID()..";"..dialNum..";"..(helper and 1 or 0));
 				
 				local loc = TRIAL_TELEPORTS[dialNum];
 				if ( PHASE_LOCS[activePhase] ) then

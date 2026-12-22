@@ -76,6 +76,7 @@ function event_click_door(e)
 			instanceID = tonumber(qglobals.time_instance) or 0;
 		end
 		local currentGuildID = eq.get_zone_guild_id();
+		local helper = 0;
 		local timelineGlobals = eq.get_qglobals(POTIMEB_CONTROLLER_TYPE, 223);
 		if ( instanceID > 0 ) then
 			local generation = timelineGlobals["time_generation_"..instanceID];
@@ -114,17 +115,20 @@ function event_click_door(e)
 				return;
 			end
 			if ( active ) then
-				e.self:Message(13, "The portal recoils from your touch. Your fate is bound to another guild's thread of time.");
-				return;
+				if ( currentGuildID <= 1 or currentGuildID == 4294967295 ) then
+					e.self:Message(13, "The portal recoils from your touch. Your fate is bound to another guild's thread of time.");
+					return;
+				end
+				helper = 1;
 			end
-			-- Do not offer an expired foreign save to Time B for restoration.
+			-- A foreign timeline is never offered to the destination for restoration.
 			instanceID = 0;
 		end
 
 		
 		door_id = door_id - 7;
 		
-		eq.signal(POTIMEA_CONTROLLER_TYPE, 3, 0, charID..";"..DIALS[door_id]..";"..raid:GetID()..";"..instanceID);
+		eq.signal(POTIMEA_CONTROLLER_TYPE, 3, 0, charID..";"..DIALS[door_id]..";"..raid:GetID()..";"..instanceID..";"..helper);
 		
 		blocks[charID] = now + 2;
 	end
